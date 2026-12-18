@@ -14,11 +14,16 @@ import serial
 
 PORT = "COM5"
 BAUDRATE = 115200
-SPEED_MM_S = 80.0
+SPEED_MM_S = 60.0
 FEED_MM_MIN = SPEED_MM_S * 60.0
-SAMPLE_INTERVAL_NS = 500_000_000
+SAMPLE_INTERVAL_NS = 50_000_000  # 0.05 s
 STATUS_POLL_INTERVAL_S = 0.05
 Y_LIMIT_MARGIN_MM = 10.0
+# RELATIVE +Y travel from the jog start position (not an absolute Y target).
+# Sent as an incremental (G91) jog of exactly this length, so GRBL decelerates
+# and stops there on its own (no over shoot from a mid-motion cancel).
+TARGET_Y_DISTANCE_MM = 245.2
+TARGET_TOLERANCE_MM = 0.5
 
 STATUS_POSITION_RE = re.compile(r"MPos:([-+]?\d+(?:\.\d+)?),([-+]?\d+(?:\.\d+)?),([-+]?\d+(?:\.\d+)?)")
 SETTING_RE = re.compile(r"^\$(\d+)=([-+]?\d+(?:\.\d+)?)$")
@@ -223,7 +228,7 @@ def run():
 
         print(f"Connected to {PORT}. Jog speed: {SPEED_MM_S:.1f} mm/s (F{FEED_MM_MIN:.0f})")
         print(
-            "This will home all axes, then move +150 mm in X and +200 mm in Y "
+            "This will home all axes, then move +80 mm in X and +5 mm in Y "
             "to the starting position."
         )
         if input("Confirm homing and both travel paths are clear; type YES: ").strip() != "YES":
@@ -235,7 +240,7 @@ def run():
         x_min = pull_off - x_travel
         y_min = pull_off - y_travel
         x_target = home_position[0] + 80.0
-        y_target = home_position[1] + 50.0
+        y_target = home_position[1] + 10.0
         if not x_min + Y_LIMIT_MARGIN_MM <= x_target <= pull_off - Y_LIMIT_MARGIN_MM:
             raise RuntimeError(
                 f"Requested start X={x_target:.3f} is outside the safe configured travel range"
@@ -249,18 +254,22 @@ def run():
         jog_active = True
         position = move_axis_to_start(port, "X", 80.0, home_position)
         jog_active = False
-        print("Moving +50 mm in Y...")
+        print("Moving +10 mm in Y...")
         jog_active = True
-        position = move_axis_to_start(port, "Y", 50.0, position)
+        position = move_axis_to_start(port, "Y", 10.0, position)
         jog_active = False
         start_y = position[1]
         positive_y_limit = pull_off
-        jog_distance = positive_y_limit - start_y - Y_LIMIT_MARGIN_MM
-        if jog_distance <= 0:
-            raise RuntimeError("Too close to the positive-Y travel limit to start")
+        available_travel = positive_y_limit - start_y - Y_LIMIT_MARGIN_MM
+        if available_travel < TARGET_Y_DISTANCE_MM:
+            raise RuntimeError(
+                f"Only {available_travel:.1f} mm of safe +Y travel available; "
+                f"{TARGET_Y_DISTANCE_MM:.1f} mm is required"
+            )
+        jog_distance = TARGET_Y_DISTANCE_MM
 
         print(f"At starting position. Current MPos: {position}")
-        print(f"Positive-Y jog is capped at {jog_distance:.1f} mm for limit protection.")
+        print(f"Positive-Y jog will stop automatically after {jog_distance:.1f} mm.")
         if not wait_for_start():
             print("Quit; no motion sent.")
             return
@@ -336,15 +345,26 @@ def run():
                 previous_y = current_y
 
                 if state == "Idle" and saw_jog:
+                    distance = current_y - start_y
+                    reached_target = abs(distance - TARGET_Y_DISTANCE_MM) <= TARGET_TOLERANCE_MM
                     reached_safe_limit = current_y >= safe_y_limit - 0.5
-                    event = "travel_cap" if reached_safe_limit else "jog_complete"
+                    if reached_target:
+                        event = "target_reached"
+                        stop_reason = (
+                            f"the {TARGET_Y_DISTANCE_MM:.1f} mm target was reached "
+                            f"(measured {distance:.3f} mm)"
+                        )
+                    elif reached_safe_limit:
+                        event = "travel_cap"
+                        stop_reason = "the configured positive-Y safety travel limit was reached"
+                    else:
+                        event = "jog_complete"
+                        stop_reason = (
+                            f"the jog ended at {distance:.3f} mm, short of the "
+                            f"{TARGET_Y_DISTANCE_MM:.1f} mm target"
+                        )
                     log_sample(writer, csv_file, started_ns, current_y, start_y, event)
                     jog_active = False
-                    stop_reason = (
-                        "the configured positive-Y safety travel limit was reached"
-                        if reached_safe_limit
-                        else "the jog ended before q or the safety travel limit"
-                    )
                     break
                 time.sleep(0.01)
 

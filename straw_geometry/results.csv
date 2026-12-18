@@ -1,0 +1,5 @@
+timestamp,source,tag_id,tag_mm,tag_edge_px,mm_per_px,tag_skew_pct,arc_length_mm,chord_length_mm,tortuosity,max_offset_pos_mm,max_offset_neg_mm,max_abs_offset_mm,diameter_median_mm,diameter_min_mm,diameter_max_mm,warnings,annotated_image
+20261217_152941,photo_2_crop.png,0,76.8000,836.3369,0.0918,0.6929,219.3393,204.9910,1.0700,9.0323,-9.7856,9.7856,9.0911,7.3934,11.1694,,20261217_152941_photo_2_crop_annotated.png
+20261217_152942,photo_3_crop.png,0,76.8000,839.3228,0.0915,0.6178,219.7551,205.3582,1.0701,9.0418,-9.8690,9.8690,9.2417,7.4392,11.2406,,20261217_152942_photo_3_crop_annotated.png
+20261217_160601,photo_2_crop.png,0,76.8000,836.3369,0.0918,0.6929,219.3393,204.9910,1.0700,9.0323,-9.7856,9.7856,9.0911,7.3934,11.1694,,20261217_160601_photo_2_crop_annotated.png
+20261217_160605,photo_3_crop.png,0,76.8000,839.3228,0.0915,0.6178,219.7551,205.3582,1.0701,9.0418,-9.8690,9.8690,9.2417,7.4392,11.2406,,20261217_160605_photo_3_crop_annotated.png
